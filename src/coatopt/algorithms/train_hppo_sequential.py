@@ -41,6 +41,7 @@ Config section: [hppo_sequential]
   ent_coef_thickness_final =                # Its annealing target; unset = the value above, i.e. no annealing
   ent_decay_episodes       = 10000          # Anneal over this many episodes per phase
   vf_coef                  = 0.5
+  aux_value_coef           = 0.0            # auxiliary per-objective value heads; loss weight (0 = no heads)
   max_grad_norm            = 0.5
   min_layers_before_air    = 4
   mask_consecutive_materials = true
@@ -282,6 +283,11 @@ class CoatOptHybridEnv(gym.Env):
 
         obs = self._get_obs(state)
         info = {"mask": self.get_action_mask()}
+        # Every objective's normalised reward, whatever the target; zeros on
+        # steps that were not scored. Targets for the auxiliary value heads.
+        info["objective_rewards"] = np.array(
+            [rewards.get(obj, 0.0) for obj in self.objectives], dtype=np.float32
+        )
         if done:
             info["vals"] = vals
 
@@ -306,10 +312,22 @@ class RolloutBuffer:
         # Target objective of each step's episode. Read by the advantage
         # normalisation, since a rollout can span several targets.
         self.target_idxs = []
+        # Per-objective reward vector of each step (auxiliary head targets)
+        self.objective_rewards = []
         self.ptr = 0
 
     def add(
-        self, obs, material, thickness, reward, value, log_prob, done, mask, target_idx
+        self,
+        obs,
+        material,
+        thickness,
+        reward,
+        value,
+        log_prob,
+        done,
+        mask,
+        target_idx,
+        objective_rewards=None,
     ):
         self.observations.append(obs)
         self.materials.append(material)
@@ -320,6 +338,7 @@ class RolloutBuffer:
         self.dones.append(done)
         self.masks.append(mask)
         self.target_idxs.append(target_idx)
+        self.objective_rewards.append(objective_rewards)
         self.ptr += 1
 
     def finalize(
@@ -342,6 +361,19 @@ class RolloutBuffer:
             self.advantages[t] = gae
             self.returns[t] = gae + self.values[t]
 
+        # Per-objective discounted returns for the auxiliary heads. Plain
+        # Monte Carlo, no bootstrap: every episode in the buffer is complete.
+        self.objective_returns = None
+        if self.objective_rewards and self.objective_rewards[0] is not None:
+            obj_rewards = np.asarray(self.objective_rewards, dtype=np.float32)
+            self.objective_returns = np.zeros_like(obj_rewards)
+            running = np.zeros(obj_rewards.shape[1], dtype=np.float32)
+            for t in reversed(range(len(obj_rewards))):
+                if self.dones[t]:
+                    running[:] = 0.0
+                running = obj_rewards[t] + gamma * running
+                self.objective_returns[t] = running
+
     def get(self):
         """Return all data as tensors, with episode grouping recovered from dones."""
         dones = np.asarray(self.dones)
@@ -359,6 +391,12 @@ class RolloutBuffer:
             "log_probs": torch.FloatTensor(self.log_probs),
             "returns": torch.FloatTensor(self.returns),
             "advantages": torch.FloatTensor(self.advantages),
+            "values": torch.FloatTensor(self.values),
+            "objective_returns": (
+                torch.FloatTensor(self.objective_returns)
+                if self.objective_returns is not None
+                else None
+            ),
             "masks": torch.FloatTensor(np.array(self.masks)),
             "episode_last_obs": torch.FloatTensor(observations[ends]),
             "episode_idx": torch.LongTensor(episode_idx),
@@ -472,6 +510,7 @@ class HybridActorCritic(nn.Module):
         pre_model_params: dict = None,
         max_layers: int = None,
         n_constraints: int = None,
+        n_aux: int = 0,
     ):
         super().__init__()
         self.n_materials = n_materials
@@ -528,6 +567,13 @@ class HybridActorCritic(nn.Module):
         # carries the target one-hot and the constraint thresholds.
         self.n_objectives = n_constraints  # width of the observation tail
         self.value_head = nn.Linear(prev_dim, 1)
+
+        # Auxiliary heads, one per objective, each predicting that objective's
+        # own return whatever the target is. They get a target every episode,
+        # so the shared trunk is supervised on all the objectives the
+        # environment scores anyway, not just the one in the scalar return.
+        self.n_aux = n_aux
+        self.aux_head = nn.Linear(prev_dim, n_aux) if n_aux > 0 else None
 
     def _obs_layers(self, obs):
         """Layer-stack rows of an observation, without the objective tail."""
@@ -707,11 +753,12 @@ class HybridActorCritic(nn.Module):
             -1
         ) + self._thickness_log_prob(mean, scale, mass, thicknesses)
         value = self.value_head(features).squeeze(-1)
+        aux = self.aux_head(features) if self.aux_head is not None else None
 
         # Separate entropies: the two heads carry their own coefficients.
         entropy_d = -(log_probs_d.exp() * log_probs_d).sum(dim=-1)
         entropy_c = self._thickness_entropy(scale, a, b, mass)
-        return log_prob, value, entropy_d, entropy_c
+        return log_prob, value, entropy_d, entropy_c, aux
 
 
 def select_bc_episodes(
@@ -884,6 +931,7 @@ class PPOAgent:
         ent_coef_thickness: float = None,
         vf_coef: float = 0.5,
         max_grad_norm: float = 0.5,
+        aux_coef: float = 0.0,
     ):
         self.policy = policy
         self.optimizer = FlatAdam(policy.parameters(), lr=lr)
@@ -895,6 +943,7 @@ class PPOAgent:
             ent_coef if ent_coef_thickness is None else ent_coef_thickness
         )
         self.vf_coef = vf_coef
+        self.aux_coef = aux_coef
         self.max_grad_norm = max_grad_norm
         self.lstm_state = None  # carried across rollout steps of an episode
         self.last_thickness_std = float("nan")  # sampling width of the last act()
@@ -968,6 +1017,13 @@ class PPOAgent:
         advantages = rollout_data["advantages"]
         masks = rollout_data["masks"]
         target_idxs = rollout_data["target_idxs"]
+        old_values = rollout_data.get("values")
+        objective_returns = rollout_data.get("objective_returns")
+        use_aux = (
+            self.aux_coef > 0
+            and self.policy.aux_head is not None
+            and objective_returns is not None
+        )
 
         # Normalise advantages within each target objective: a rollout spans
         # several targets, and they sit at different reward levels.
@@ -990,8 +1046,11 @@ class PPOAgent:
             "entropy_thickness": 0.0,
             "clip_frac": 0.0,
             "bc_loss": 0.0,
+            "aux_loss": 0.0,
         }
         n_updates = 0
+        # Auxiliary predictions from the first epoch, for their fit quality
+        aux_preds, aux_idx = [], []
 
         # With an LSTM, minibatch whole episodes: one LSTM pass over the
         # episode's final observation covers all of its steps.
@@ -1045,12 +1104,14 @@ class PPOAgent:
                     batch_idx = batch
                     episode_kwargs = {}
 
-                log_probs, values, entropy_d, entropy_c = self.policy.evaluate_actions(
-                    obs[batch_idx],
-                    masks[batch_idx],
-                    materials[batch_idx],
-                    thicknesses[batch_idx],
-                    **episode_kwargs,
+                log_probs, values, entropy_d, entropy_c, aux_values = (
+                    self.policy.evaluate_actions(
+                        obs[batch_idx],
+                        masks[batch_idx],
+                        materials[batch_idx],
+                        thicknesses[batch_idx],
+                        **episode_kwargs,
+                    )
                 )
 
                 # Policy loss (clipped surrogate)
@@ -1076,6 +1137,15 @@ class PPOAgent:
                     - self.ent_coef * entropy_d.mean()
                     - self.ent_coef_thickness * entropy_c.mean()
                 )
+
+                # Auxiliary per-objective value loss on the shared trunk
+                if use_aux:
+                    aux_loss = ((aux_values - objective_returns[batch_idx]) ** 2).mean()
+                    loss = loss + self.aux_coef * aux_loss
+                    logs["aux_loss"] += aux_loss.item()
+                    if epoch == 0:
+                        aux_preds.append(aux_values.detach())
+                        aux_idx.append(batch_idx)
 
                 # Behaviour cloning rides a PPO minibatch so its gradient joins
                 # the PPO gradient in one clipped step.
@@ -1115,7 +1185,32 @@ class PPOAgent:
         for k in logs:
             logs[k] /= max(n_updates, 1)
 
+        # Critic fit before this update: 1 - Var(return - V) / Var(return)
+        logs["explained_variance"] = self._explained_variance(
+            returns, old_values if old_values is not None else None
+        )
+        if use_aux and aux_preds:
+            targets = objective_returns[torch.cat(aux_idx)]
+            logs["aux_explained_variance"] = self._explained_variance(
+                targets, torch.cat(aux_preds)
+            )
+
         return logs
+
+    @staticmethod
+    def _explained_variance(targets, predictions):
+        """Fraction of the targets' variance the predictions explain, averaged
+        over columns that vary at all. NaN when nothing can be measured."""
+        if predictions is None:
+            return float("nan")
+        targets = targets.reshape(len(targets), -1)
+        predictions = predictions.reshape(len(predictions), -1)
+        var = targets.var(dim=0)
+        keep = var > 1e-12
+        if not bool(keep.any()):
+            return float("nan")
+        ev = 1.0 - (targets - predictions).var(dim=0)[keep] / var[keep]
+        return float(ev.mean())
 
 
 def collect_lockstep(
@@ -1200,6 +1295,7 @@ def collect_lockstep(
                     done,
                     ep["mask"],
                     target_idx,
+                    info.get("objective_rewards"),
                 )
             )
             n_steps += 1
@@ -1270,6 +1366,8 @@ def train(config_path: str, save_dir: str):
         ent_coef_thickness = ent_coef
         ent_coef_thickness_final = ent_coef_final
     vf_coef = _get("vf_coef", 0.5, float)
+    # Auxiliary per-objective value heads on the shared trunk; 0 = none
+    aux_value_coef = _get("aux_value_coef", 0.0, float)
     max_grad_norm = _get("max_grad_norm", 0.5, float)
     min_layers_before_air = _get("min_layers_before_air", 4, int)
     mask_consecutive = _get(
@@ -1422,6 +1520,7 @@ def train(config_path: str, save_dir: str):
         # only read by the sequence encoders
         max_layers=max_layers,
         n_constraints=n_constraints,
+        n_aux=n_constraints if aux_value_coef > 0 else 0,
     )
 
     # Strong negative bias on air (index 0), so its probability cannot build up
@@ -1451,6 +1550,11 @@ def train(config_path: str, save_dir: str):
             )
         if bc_weight > 0:
             print(f"Behavior cloning from Pareto episodes enabled: weight={bc_weight}")
+        if aux_value_coef > 0:
+            print(
+                f"Auxiliary per-objective value heads enabled: "
+                f"{n_constraints} heads, coef={aux_value_coef}"
+            )
 
     # Create agent and buffer
     agent = PPOAgent(
@@ -1462,6 +1566,7 @@ def train(config_path: str, save_dir: str):
         ent_coef_thickness=ent_coef_thickness,
         vf_coef=vf_coef,
         max_grad_norm=max_grad_norm,
+        aux_coef=aux_value_coef,
     )
 
     buffer = RolloutBuffer()
@@ -1653,6 +1758,7 @@ def train(config_path: str, save_dir: str):
                         done,
                         mask,
                         target_obj_idx,
+                        info.get("objective_rewards"),
                     )
 
                     if done:
