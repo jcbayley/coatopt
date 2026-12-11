@@ -525,9 +525,9 @@ class HybridActorCritic(nn.Module):
             )
 
         if self.use_sequence:
-            assert max_layers is not None and n_constraints is not None, (
-                f"max_layers and n_constraints required for {pre_model_type}"
-            )
+            assert (
+                max_layers is not None and n_constraints is not None
+            ), f"max_layers and n_constraints required for {pre_model_type}"
 
             # Observation structure: [layer_sequence (flattened), current_layer, constraints]
             n_features_per_layer = 1 + n_materials + 2  # thickness + one-hot + 2
