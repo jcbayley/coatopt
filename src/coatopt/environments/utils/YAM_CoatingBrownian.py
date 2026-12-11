@@ -55,7 +55,7 @@ def generate_coating_stack(lambda_):
     # Write to text file
     with open(filename, "w") as file:
         for i in dOpt:
-            file.write(f"material_{i}\t {d_physical_layers[i-1]:.2f}\n")
+            file.write(f"material_{i}\t {d_physical_layers[i - 1]:.2f}\n")
 
     return n_input, dOpt
 
@@ -108,7 +108,7 @@ def thin_film_stack(n_input, dOpt, lambda_):
                 file.write(f"{len([x for x in dOpt if x == i])}\t")
                 file.write(f"{sum(d_physical_layers[dOpt == i]):.2e}\t")
                 file.write(
-                    f"{n_input[i-1]:.2f}\t"
+                    f"{n_input[i - 1]:.2f}\t"
                 )  # Directly access the refractive index from n_input
             else:
                 file.write("NaN\tNaN\tNaN\tNaN\t")
@@ -144,7 +144,7 @@ def thin_film_stack(n_input, dOpt, lambda_):
 
     # Printing coating properties
     print("\nCoating Properties:\n")
-    print(f"\nLaser Wavelength:\t\t{lambda_*1E9:.2f} nm")
+    print(f"\nLaser Wavelength:\t\t{lambda_ * 1e9:.2f} nm")
     print(f"Number of Materials:\t\t{len(unique_materials):d}")
     print(f"Total Physical Thickness:\t{sum(d_physical_layers):.2e} m")
 
