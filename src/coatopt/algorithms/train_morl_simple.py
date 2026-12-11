@@ -457,13 +457,13 @@ def run_morl_training_loop(agent, setup_dict: dict, algorithm: str):
     reward_dim = env.reward_dim
     ref_point = np.zeros(reward_dim, dtype=np.float32)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  Algorithm  : {algorithm.upper()}")
     print(f"  Objectives : {objectives}")
     print(f"  Reward dim : {reward_dim}")
     print(f"  Timesteps  : {total_timesteps:,}")
     print(f"  Save dir   : {save_dir}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print("Starting training — morl-baselines handles the inner loop.\n")
 
     start_time = time.time()
@@ -515,12 +515,12 @@ def run_morl_training_loop(agent, setup_dict: dict, algorithm: str):
     else:
         print("\nWarning: No Pareto solutions found.")
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("  Training complete!")
     print(f"  Duration       : {duration_min:.1f} min")
     print(f"  Evaluations    : {n_evaluations:,}")
     print(f"  Pareto front   : {len(rewards_df)} solutions")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     # Saving is handled by run.py via save_training_results — do not duplicate here.
     return {

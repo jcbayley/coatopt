@@ -67,8 +67,7 @@ def load_materials(
     air_name = by_lower.get("air")
     if air_name is None:
         raise ValueError(
-            f"No 'air' material found in {path}. "
-            f"Available materials: {sorted(data)}"
+            f"No 'air' material found in {path}. Available materials: {sorted(data)}"
         )
 
     if use_materials is None:

@@ -87,8 +87,8 @@ request_disk = {request_disk}
 
 # File transfer - use shared filesystem (no transfer needed)
 should_transfer_files = IF_NEEDED
-{'transfer_output_files = ' + results_dir if transfer_outputs else '# Results written directly to ' + results_dir}
-{'when_to_transfer_output = ON_EXIT' if transfer_outputs else ''}
+{"transfer_output_files = " + results_dir if transfer_outputs else "# Results written directly to " + results_dir}
+{"when_to_transfer_output = ON_EXIT" if transfer_outputs else ""}
 
 # Queue - will be controlled by DAG
 queue 1

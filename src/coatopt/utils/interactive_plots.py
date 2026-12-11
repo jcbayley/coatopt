@@ -784,9 +784,9 @@ def plot_pareto_3d_interactive(
                     showlegend=show_leg,
                     hovertemplate=(
                         f"<b>%{{fullData.name}}</b><br>"
-                        f"{obj_x.replace('_',' ').title()} reward: %{{x:.4f}}<br>"
-                        f"{obj_y.replace('_',' ').title()} reward: %{{y:.4f}}<br>"
-                        f"{obj_z.replace('_',' ').title()} reward: %{{z:.4f}}<br><extra></extra>"
+                        f"{obj_x.replace('_', ' ').title()} reward: %{{x:.4f}}<br>"
+                        f"{obj_y.replace('_', ' ').title()} reward: %{{y:.4f}}<br>"
+                        f"{obj_z.replace('_', ' ').title()} reward: %{{z:.4f}}<br><extra></extra>"
                     ),
                 ),
                 row=1,
@@ -839,9 +839,9 @@ def plot_pareto_3d_interactive(
                 showlegend=False,
                 hovertemplate=(
                     "<b>Best solution</b><br>"
-                    f"{obj_x.replace('_',' ').title()} reward: %{{x:.4f}}<br>"
-                    f"{obj_y.replace('_',' ').title()} reward: %{{y:.4f}}<br>"
-                    f"{obj_z.replace('_',' ').title()} reward: %{{z:.4f}}<br><extra></extra>"
+                    f"{obj_x.replace('_', ' ').title()} reward: %{{x:.4f}}<br>"
+                    f"{obj_y.replace('_', ' ').title()} reward: %{{y:.4f}}<br>"
+                    f"{obj_z.replace('_', ' ').title()} reward: %{{z:.4f}}<br><extra></extra>"
                 ),
             ),
             row=1,
@@ -878,9 +878,9 @@ def plot_pareto_3d_interactive(
             **scene_style,
         ),
         scene2=dict(
-            xaxis_title=f"{obj_x.replace('_',' ').title()} reward",
-            yaxis_title=f"{obj_y.replace('_',' ').title()} reward",
-            zaxis_title=f"{obj_z.replace('_',' ').title()} reward",
+            xaxis_title=f"{obj_x.replace('_', ' ').title()} reward",
+            yaxis_title=f"{obj_y.replace('_', ' ').title()} reward",
+            zaxis_title=f"{obj_z.replace('_', ' ').title()} reward",
             **scene_style,
         ),
         height=700,

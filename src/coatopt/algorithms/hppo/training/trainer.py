@@ -1724,9 +1724,9 @@ def create_cli_callbacks(
                 else 0
             )
             eta_str = (
-                f"{eta_seconds/3600:.1f}h"
+                f"{eta_seconds / 3600:.1f}h"
                 if eta_seconds > 3600
-                else f"{eta_seconds/60:.1f}m"
+                else f"{eta_seconds / 60:.1f}m"
             )
 
             pareto_info = ""
@@ -1786,7 +1786,7 @@ def create_cli_callbacks(
             print(f"\n--- Episode {episode} Summary ---")
             print(f"Current reward: {info['reward']:.6f}")
             print(f"Max reward so far: {info['max_reward']:.6f}")
-            print(f"Training time: {info['training_time']/3600:.2f} hours")
+            print(f"Training time: {info['training_time'] / 3600:.2f} hours")
 
             # Add MoE expert usage logging
             if (

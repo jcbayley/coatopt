@@ -1412,7 +1412,7 @@ def train(config_path: str, save_dir: str = None) -> dict:
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("  Hybrid Multi-Agent + Sequential PPO")
     print(f"  Agents      : {n_agents}")
     print(f"  Episodes    : {total_episodes:,}")
@@ -1420,7 +1420,7 @@ def train(config_path: str, save_dir: str = None) -> dict:
     print(f"  Objectives  : {list(config.data.optimise_parameters)}")
     print(f"  Constraint steps: {steps_per_objective}")
     print(f"  Random obj order: {random_objective_order}")
-    print(f"{'='*60}\n")
+    print(f"{'=' * 60}\n")
 
     # Log parameters to MLflow
     if mlflow.active_run():
@@ -1486,7 +1486,7 @@ def train(config_path: str, save_dir: str = None) -> dict:
     results = trainer.train(total_episodes)
     results["metadata"]["training_time_s"] = time.time() - start
 
-    print(f"\nTraining done in {results['metadata']['training_time_s']/60:.1f} min")
+    print(f"\nTraining done in {results['metadata']['training_time_s'] / 60:.1f} min")
     print(
         f"Total: {results['metadata']['total_episodes']} episodes, "
         f"{results['metadata']['total_steps']:,} steps"

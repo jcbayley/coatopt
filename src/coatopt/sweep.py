@@ -224,7 +224,7 @@ def run_sweep(config_path: str, n_trials: int = 50, study_name: str = None):
         )[:5]
     ):
         if trial.value is not None:
-            print(f"  {i+1}. Trial {trial.number}: {trial.value:.6f}")
+            print(f"  {i + 1}. Trial {trial.number}: {trial.value:.6f}")
     print("=" * 80)
 
 

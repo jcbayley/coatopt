@@ -994,14 +994,14 @@ def train(config_path: str, save_dir: str = None) -> dict:
     save_dir = Path(save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("  Multi-agent Hybrid SAC (discrete mat + continuous thickness)")
     print(f"  Agents          : {n_agents}")
     print(f"  Timesteps       : {total_timesteps:,}")
     print(f"  Buffer size     : {buffer_size:,}")
     print(f"  Device          : {device}")
     print(f"  Objectives      : {list(config.data.optimise_parameters)}")
-    print(f"{'='*60}\n")
+    print(f"{'=' * 60}\n")
 
     trainer = MultiAgentSAC(
         config=config,
@@ -1033,7 +1033,7 @@ def train(config_path: str, save_dir: str = None) -> dict:
     results = trainer.train(total_timesteps)
     results["metadata"]["training_time_s"] = time.time() - start
 
-    print(f"\nTraining done in {results['metadata']['training_time_s']/60:.1f} min")
+    print(f"\nTraining done in {results['metadata']['training_time_s'] / 60:.1f} min")
     n_pareto = len(results["pareto_rewards"])
     print(f"Combined Pareto front: {n_pareto} solutions")
 

@@ -1163,7 +1163,7 @@ def test_observation_array_matches_observation_tensor(materials):
     state = CoatingState(max_layers=6, n_materials=len(materials), materials=materials)
     state.set_layer(0, 0.10, 1)
     state.set_layer(1, 0.25, 2)
-    arr = state.observation_array(0.40)
+    state.observation_array(0.40)  # populate the cache before mutating
     state.set_layer(2, 0.40, 3)
     clone = state.copy()
     clone.set_layer(3, 0.15, 1)
