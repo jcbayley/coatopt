@@ -100,7 +100,7 @@ def _compute_embedding(
     from sklearn.decomposition import PCA
     from sklearn.manifold import TSNE
 
-    if method == "tsne":
+    if method == "tsne" and n >= 5 and np.any(np.std(X, axis=0) > 1e-12):
         p = min(perplexity, max(2.0, n / 3.0))
         emb = TSNE(
             n_components=2,
@@ -111,9 +111,12 @@ def _compute_embedding(
             max_iter=2000,
         ).fit_transform(X)
         label = f"t-SNE (perplexity={p:.0f})"
-    else:
+    elif n >= 2 and X.shape[1] >= 2 and np.any(np.std(X, axis=0) > 1e-12):
         emb = PCA(n_components=2, random_state=seed).fit_transform(X)
         label = "PCA"
+    else:
+        emb = np.zeros((n, 2), dtype=np.float64)
+        label = "Degenerate (too few / zero-variance)"
     return emb, label
 
 

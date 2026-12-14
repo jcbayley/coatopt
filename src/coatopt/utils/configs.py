@@ -36,6 +36,13 @@ class DataConfig:
     compute_efi: bool = True
     combine: str = "sum"
 
+    # Epsilon-Pareto archive settings
+    use_epsilon_archive: bool = False
+    epsilon_archive_tol: float = 0.02
+    epsilon_archive_max_size: int = 500
+    stratify_epsilon_archive: bool = False
+    include_phi_m_feature: bool = False
+
     # Reward normalization settings
     use_reward_normalisation: bool = True
     reward_normalisation_apply_clipping: bool = True
@@ -53,6 +60,11 @@ class DataConfig:
     # Pareto archive resolution, in normalised-reward units. Candidates in the
     # same eps-box count as one trade-off, which bounds the archive size.
     pareto_epsilon: float = 0.0005
+
+    # Reflectivity Gatekeeper (0.0 to disable, or e.g. 0.99 / 0.999)
+    reflectivity_gatekeeper_threshold: float = 0.0
+    reflectivity_gatekeeper_initial_threshold: float = 0.0
+    material_diversity_bonus: float = 0.0
 
     # Preference constraints (disabled by default for SB3)
     apply_preference_constraints: bool = False
@@ -163,7 +175,11 @@ def load_config(config_path: str) -> Config:
                 "min_thickness",
                 "max_thickness",
                 "objective_bounds_penalty_weight",
+                "reflectivity_gatekeeper_threshold",
+                "reflectivity_gatekeeper_initial_threshold",
+                "material_diversity_bonus",
                 "pareto_epsilon",
+                "epsilon_archive_tol",
             ):
                 val = float(value)
                 # Convert nm to meters if value > 1e-3 (e.g. 1550 -> 1550e-9)
@@ -276,12 +292,15 @@ def load_config(config_path: str) -> Config:
             # Parse string values (pre_network)
             elif key in ("pre_network",):
                 algorithm_kwargs[key] = value.strip('"').strip("'")
-            else:
-                algorithm_kwargs[key] = value
+    import dataclasses
+    data_fields = {f.name for f in dataclasses.fields(DataConfig)}
+    training_fields = {f.name for f in dataclasses.fields(TrainingConfig)}
+    algorithm_fields = {f.name for f in dataclasses.fields(AlgorithmConfig)}
+    general_fields = {f.name for f in dataclasses.fields(GeneralConfig)}
 
     return Config(
-        data=DataConfig(**data_kwargs),
-        training=TrainingConfig(**training_kwargs),
-        algorithm=AlgorithmConfig(**algorithm_kwargs),
-        general=GeneralConfig(**general_kwargs),
+        data=DataConfig(**{k: v for k, v in data_kwargs.items() if k in data_fields}),
+        training=TrainingConfig(**{k: v for k, v in training_kwargs.items() if k in training_fields}),
+        algorithm=AlgorithmConfig(**{k: v for k, v in algorithm_kwargs.items() if k in algorithm_fields}),
+        general=GeneralConfig(**{k: v for k, v in general_kwargs.items() if k in general_fields}),
     )
