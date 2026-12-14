@@ -686,7 +686,6 @@ wheels = [
 
 [[package]]
 name = "coatopt"
-version = "0.0.2"
 source = { editable = "." }
 dependencies = [
     { name = "altair" },

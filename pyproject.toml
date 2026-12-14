@@ -1,8 +1,8 @@
 [project]
 name = "coatopt"
 description = "optimise coating layers"
-version = "0.0.2"
-readme = "README.rst"
+dynamic = ["version"]
+readme = "README.md"
 authors = [
     { name = "Joseph Bayley", email = "joseph.bayley@glasgow.ac.uk" }
 ]
@@ -54,8 +54,12 @@ gpipd = [
 ]
 
 [build-system]
-requires = ["setuptools>=61", "setuptools-scm>=8"]
+requires = ["setuptools>=64", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools_scm]
+# Version comes from the latest git tag (e.g. v0.1.0 -> 0.1.0).
+fallback_version = "0.0.0"
 
 [dependency-groups]
 dev = [
