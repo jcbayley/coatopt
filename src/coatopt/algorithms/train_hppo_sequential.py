@@ -7,53 +7,55 @@ constraint-based multi-objective training. Alternates between objectives during
 warmup, then applies gradually tightening constraints.
 
 Config section: [hppo_sequential]
-  total_episodes           = 10000
-  warmup_episodes          = 500            # Per objective
+Defaults are the recommended settings; a section with only total_episodes and
+seed gives the setup used for the paper benchmarks.
+  total_episodes           = 200000
+  warmup_episodes          = 1              # Unconstrained episodes per objective before constraints start
   warmup_block_episodes    = 0              # 0 = one block per objective; smaller = interleave targets every N episodes
-  episodes_per_step          = 200            # Episodes per phase
-  steps_per_objective      = 10             # Constraint levels per objective
-  episodes_per_update      = 10             # Episodes before PPO update
-  n_epochs                 = 5              # SGD epochs per update
-  batch_size               = 64
-  constraint_penalty       = 3.0
-  constraint_level_schedule = cycle        # "cycle": repeat the ramp; "ramp": climb once, then hold at the top
-  update_constraint_bounds = false         # keep the per-objective bests anchoring the thresholds rising after warmup
-  constraint_anchor        = warmup        # "warmup": scale thresholds by this run's warmup best; "absolute": by the normalised 1.0, rising if beaten
-  constraint_extend_low    = 0.2           # widen the low end of the constraint range by this fraction of the front's spread
-  constraint_extend_high   = 0.2           # widen the high end likewise; this is what demands more than the run has reached
-  constraint_source        = box           # "box": draw each threshold from its objective's range; "reference": take them all from one archived design
-  constraint_ref_extend    = 1.0           # reference only: how far past that design to ask, in units of its local spacing on the front
+  episodes_per_step        = 1              # Episodes before the target objective changes
+  steps_per_objective      = 1              # Constraint levels per objective
+  episodes_per_update      = 64             # Episodes before PPO update
+  n_epochs                 = 4              # SGD epochs per update
+  batch_size               = 32
+  constraint_penalty       = 5.0
+  constraint_level_schedule = ramp          # "cycle": repeat the ramp; "ramp": climb once, then hold at the top
+  update_constraint_bounds = true           # keep the per-objective bests anchoring the thresholds rising after warmup
+  constraint_anchor        = absolute       # "warmup": scale thresholds by this run's warmup best; "absolute": by the normalised 1.0, rising if beaten
+  constraint_extend_low    = 0.2            # box only: widen the low end of the constraint range by this fraction of the front's spread
+  constraint_extend_high   = 0.2            # box only: widen the high end likewise
+  constraint_source        = reference      # "reference": take thresholds from one archived design; "box": draw each from its objective's range
+  constraint_ref_extend    = 1.0            # reference only: how far past that design to ask, in units of its local spacing on the front
+  randomise_constraints    = true           # draw that distance uniformly from [0, constraint_ref_extend]
   pareto_bonus             = 0.0            # Hypervolume improvement bonus
-  bc_weight                = 0.1            # Behavior cloning weight from Pareto episodes (0.0 = disabled)
+  bc_weight                = 0.2            # Behavior cloning weight from Pareto episodes (0.0 = disabled)
   bc_selection             = target         # "target": imitate archive best for current target+constraints; "all": whole front
-  bc_every                 = 0              # BC on every k-th minibatch; 0 = first minibatch of each epoch
-  lockstep_rollouts        = false          # run each update's episodes in lockstep with batched policy calls
-  lr                       = 3e-4
-  lr_final                 = 3e-5           # Final LR (annealing target)
-  lr_decay_episodes        = 10000          # Anneal over this many episodes per phase
+  bc_every                 = 1              # BC on every k-th minibatch; 0 = first minibatch of each epoch
+  lockstep_rollouts        = true           # run each update's episodes in lockstep with batched policy calls
+  lr                       = 1e-4
+  lr_final                 = lr             # Final LR (annealing target); equal to lr = constant
+  lr_decay_episodes        = total_episodes // 2   # Cosine schedule length for both LR and entropy
   restart_decay_on_phase   = false          # Restart LR/entropy decay each constraint phase (like warm restarts)
-  gamma                    = 0.99
+  gamma                    = 1.0            # Reward only at the end of the episode
   gae_lambda               = 0.95
-  clip_range               = 0.2
+  clip_range               = 0.05
   ent_coef                 = 0.01
-  ent_coef_final           = 0.001          # Final entropy coefficient (annealing target)
+  ent_coef_final           = 0.0005         # Final entropy coefficient (annealing target)
   ent_coef_thickness       =                # Thickness-head entropy coefficient; unset tracks ent_coef
   ent_coef_thickness_final =                # Its annealing target; unset = the value above, i.e. no annealing
-  ent_decay_episodes       = 10000          # Anneal over this many episodes per phase
-  vf_coef                  = 0.5
+  vf_coef                  = 1.0
   aux_value_coef           = 0.0            # auxiliary per-objective value heads; loss weight (0 = no heads)
   max_grad_norm            = 0.5
-  min_layers_before_air    = 4
+  min_layers_before_air    = 2
   mask_consecutive_materials = true
-  pre_model_type           = linear         # Layer-stack encoder: linear | lstm | attention
-  pre_model_params         = {"hidden": 32, "layers": 2}   # encoder kwargs; attention also takes heads, ff_mult
+  pre_model_type           = attention      # Layer-stack encoder: linear | lstm | attention
+  pre_model_params         = {"hidden": 16, "layers": 2, "heads": 2, "ff_mult": 2}   # encoder kwargs
                                             # (legacy use_lstm/lstm_hidden/lstm_layers still work)
-  hidden                   = [256, 256]     # MLP layers after the encoder/before policy heads
+  hidden                   = [64, 64, 64]   # MLP layers after the encoder/before policy heads
   torch_threads            = 1              # intra-op threads; match request_cpus (0 = leave torch's default)
   seed                     = 42
   verbose                  = 1
-  plot_freq                = 500
-  hypervolume_freq         = 500            # archive hypervolume cadence (defaults to plot_freq; it is O(N^2) in front size)
+  plot_freq                = 1000
+  hypervolume_freq         = 1000           # archive hypervolume cadence (defaults to plot_freq; it is O(N^2) in front size)
 """
 
 import ast
@@ -459,7 +461,7 @@ class AttentionEncoder(nn.Module):
     rollout and update encode the same state identically.
     """
 
-    def __init__(self, in_dim, hidden=32, layers=2, heads=2, ff_mult=2, max_len=50):
+    def __init__(self, in_dim, hidden=16, layers=2, heads=2, ff_mult=2, max_len=50):
         super().__init__()
         self.embed = nn.Linear(in_dim, hidden)
         self.pos = nn.Parameter(torch.randn(1, max_len, hidden) * 0.02)
@@ -1330,30 +1332,30 @@ def train(config_path: str, save_dir: str):
     materials = load_materials_from_parser(parser, config_path)
 
     # Read hyperparameters
-    total_episodes = _get("total_episodes", 10000, int)
-    warmup_episodes = _get("warmup_episodes", 500, int)
+    total_episodes = _get("total_episodes", 200000, int)
+    warmup_episodes = _get("warmup_episodes", 1, int)
     # 0 / unset = one warmup block per objective; smaller value = interleaved
     warmup_block_episodes = _get("warmup_block_episodes", 0, int) or None
     bc_selection = _get("bc_selection", "target", str)
-    episodes_per_step = _get("episodes_per_step", 200, int)
-    steps_per_objective = _get("steps_per_objective", 10, int)
-    episodes_per_update = _get("episodes_per_update", 10, int)
-    n_epochs = _get("n_epochs", 5, int)
-    batch_size = _get("batch_size", 64, int)
-    constraint_penalty = _get("constraint_penalty", 3.0, float)
+    episodes_per_step = _get("episodes_per_step", 1, int)
+    steps_per_objective = _get("steps_per_objective", 1, int)
+    episodes_per_update = _get("episodes_per_update", 64, int)
+    n_epochs = _get("n_epochs", 4, int)
+    batch_size = _get("batch_size", 32, int)
+    constraint_penalty = _get("constraint_penalty", 5.0, float)
     pareto_bonus = _get("pareto_bonus", 0.0, float)
-    bc_weight = _get("bc_weight", 0.0, float)
-    lr = _get("lr", 3e-4, float)
+    bc_weight = _get("bc_weight", 0.2, float)
+    lr = _get("lr", 1e-4, float)
     lr_final = _get("lr_final", lr, float)
-    lr_decay_episodes = _get("lr_decay_episodes", total_episodes, int)
+    lr_decay_episodes = _get("lr_decay_episodes", total_episodes // 2, int)
     restart_decay_on_phase = _get(
         "restart_decay_on_phase", False, lambda x: x.lower() == "true"
     )
-    gamma = _get("gamma", 0.99, float)
+    gamma = _get("gamma", 1.0, float)
     gae_lambda = _get("gae_lambda", 0.95, float)
-    clip_range = _get("clip_range", 0.2, float)
+    clip_range = _get("clip_range", 0.05, float)
     ent_coef = _get("ent_coef", 0.01, float)
-    ent_coef_final = _get("ent_coef_final", ent_coef, float)
+    ent_coef_final = _get("ent_coef_final", 0.0005, float)
     # The thickness head can carry its own entropy coefficient. Unset, both
     # track ent_coef; set alone, the final defaults to itself (no annealing).
     _ent_thickness = _get("ent_coef_thickness", "", str).strip()
@@ -1365,11 +1367,11 @@ def train(config_path: str, save_dir: str):
     else:
         ent_coef_thickness = ent_coef
         ent_coef_thickness_final = ent_coef_final
-    vf_coef = _get("vf_coef", 0.5, float)
+    vf_coef = _get("vf_coef", 1.0, float)
     # Auxiliary per-objective value heads on the shared trunk; 0 = none
     aux_value_coef = _get("aux_value_coef", 0.0, float)
     max_grad_norm = _get("max_grad_norm", 0.5, float)
-    min_layers_before_air = _get("min_layers_before_air", 4, int)
+    min_layers_before_air = _get("min_layers_before_air", 2, int)
     mask_consecutive = _get(
         "mask_consecutive_materials", True, lambda x: x.lower() == "true"
     )
@@ -1377,55 +1379,57 @@ def train(config_path: str, save_dir: str):
     # those still work and map onto the same setting.
     pre_model_type = _get("pre_model_type", "", str).strip().lower()
     pre_model_params = ast.literal_eval(_get("pre_model_params", "{}") or "{}")
-    if not pre_model_type:
+    if not pre_model_type and parser.has_option(section, "use_lstm"):
         use_lstm = _get("use_lstm", False, lambda x: x.lower() == "true")
         pre_model_type = "lstm" if use_lstm else "linear"
         pre_model_params = {
             "hidden": _get("lstm_hidden", 128, int),
             "layers": _get("lstm_layers", 1, int),
         }
+    elif not pre_model_type:
+        pre_model_type = "attention"
     use_sequence = pre_model_type != "linear"
     verbose = _get("verbose", 1, int)
     seed = _get("seed", 42, int)
 
     # Read logging frequencies
     mlflow_log_freq = parser.getint("general", "mlflow_log_freq", fallback=50)
-    plot_freq = _get("plot_freq", 500, int)
+    plot_freq = _get("plot_freq", 1000, int)
     # Hypervolume is quadratic in archive size; keep it off the per-log path
     hypervolume_freq = _get("hypervolume_freq", plot_freq, int)
     randomise_constraints = _get(
-        "randomise_constraints", False, lambda x: x.lower() == "true"
+        "randomise_constraints", True, lambda x: x.lower() == "true"
     )
     # "cycle" repeats the constraint ramp (the original behaviour); "ramp"
     # climbs once and holds at the top level for the rest of the run.
-    constraint_level_schedule = _get("constraint_level_schedule", "cycle", str).strip()
+    constraint_level_schedule = _get("constraint_level_schedule", "ramp", str).strip()
     # Keep the per-objective bests that anchor the thresholds rising during the
     # constrained phase, instead of freezing them at whatever warmup reached.
     update_constraint_bounds = _get(
-        "update_constraint_bounds", False, lambda x: x.lower() == "true"
+        "update_constraint_bounds", True, lambda x: x.lower() == "true"
     )
     # "warmup" scales thresholds by this run's warmup best; "absolute" by the
     # normalised reward's own 1.0, rising only if a run beats it.
-    constraint_anchor = _get("constraint_anchor", "warmup", str).strip().lower()
+    constraint_anchor = _get("constraint_anchor", "absolute", str).strip().lower()
     # Fraction of the front's own spread to widen each end of that range by
     constraint_extend_low = _get("constraint_extend_low", 0.2, float)
     constraint_extend_high = _get("constraint_extend_high", 0.2, float)
     # "box": each threshold drawn from its objective's range. "reference":
     # all taken from one archived design, which answers the subproblem.
-    constraint_source = _get("constraint_source", "box", str).strip().lower()
+    constraint_source = _get("constraint_source", "reference", str).strip().lower()
     # How far past the reference point to ask, in units of that point's local
     # neighbour spacing on the front. 0.0 asks only to match it.
     constraint_ref_extend = _get("constraint_ref_extend", 1.0, float)
 
     # Parse hidden layers
-    hidden_str = _get("hidden", "[256, 256]")
+    hidden_str = _get("hidden", "[64, 64, 64]")
     hidden = eval(hidden_str)
 
     # These tensors are too small to gain from intra-op threading, and extra
     # threads thrash a single-CPU slot. 0 leaves torch's default alone.
     torch_threads = _get("torch_threads", 1, int)
-    lockstep_rollouts = _get("lockstep_rollouts", False, lambda x: x.lower() == "true")
-    bc_every = _get("bc_every", 0, int)
+    lockstep_rollouts = _get("lockstep_rollouts", True, lambda x: x.lower() == "true")
+    bc_every = _get("bc_every", 1, int)
     if torch_threads > 0:
         torch.set_num_threads(torch_threads)
 
