@@ -22,7 +22,7 @@ the whole string. Put comments on their own line.
 | `materials` | all in file | Materials to load, e.g. `SiO2, Ti:Ta2O5`. The library must contain `air`, which is always added. |
 | `substrate_material` | first selected | Substrate, chosen by name from `materials`. |
 | `run_name` | — | Part of the run directory name. |
-| `disable_mlflow` | `True` | Set `False` to log to MLflow (`uv run mlflow ui`). |
+| `disable_mlflow` | `False` | MLflow logging is on by default, to `mlruns/` in the working directory (`uv run mlflow ui`). Set `True` to turn it off. |
 | `mlflow_log_freq` | `50` | Episodes between logged training metrics. |
 
 ## `[data]`: the coating problem

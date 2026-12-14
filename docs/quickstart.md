@@ -50,6 +50,18 @@ A HiPPO run directory contains:
 Objective values are in ppm for transmission and absorption and in
 m/√Hz for thermal noise.
 
+## MLflow
+
+Runs are also logged to MLflow by default, in `mlruns/` in the directory you
+run from. Each problem is an MLflow experiment, so runs of different algorithms
+on the same problem appear together:
+
+```bash
+uv run mlflow ui
+```
+
+Set `disable_mlflow = True` in `[general]` to turn it off.
+
 ## Next steps
 
 - Read how [HiPPO](hippo.md) works and what each [config option](configuration.md) does.

@@ -86,6 +86,18 @@ for every option, and the
 [HiPPO method](https://jcbayley.github.io/coatopt/hippo.html) page for how it
 works.
 
+## MLflow tracking
+
+Runs are logged to MLflow by default, in `mlruns/` in the directory you run
+from. Runs on the same problem share an MLflow experiment, so algorithms can be
+compared side by side:
+
+```bash
+uv run mlflow ui
+```
+
+Set `disable_mlflow = True` in `[general]` to turn it off.
+
 ## Baselines
 
 To compare against NSGA-II on the same problem:
