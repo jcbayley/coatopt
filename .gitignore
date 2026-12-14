@@ -68,3 +68,6 @@ htmlcov/
 # Local experiment run directories and archives
 experiments/*/
 *.zip
+
+# Sphinx build output
+docs/_build/

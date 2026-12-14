@@ -1,139 +1,125 @@
-# CoatOpt: Multi-Objective Coating Optimization
+# CoatOpt
 
-A test for comparing Reinforcement Learning and Evolutionary algorithms on multi-objective optimization problems for designing gravitational wave detector mirror coatings.
+[![CI](https://github.com/jcbayley/coatopt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jcbayley/coatopt/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/jcbayley/coatopt/branch/main/graph/badge.svg)](https://codecov.io/gh/jcbayley/coatopt)
+[![Docs](https://github.com/jcbayley/coatopt/actions/workflows/docs.yml/badge.svg?branch=main)](https://jcbayley.github.io/coatopt/)
 
-Algorithms Supported:
-- RL Algorithms: PPO, DQN, MORL (Stable-Baselines3)
-- Evolutionary Algorithms: NSGA-II, MOEA/D
+Multi-objective optimisation of gravitational-wave mirror coatings with
+**HiPPO**, a constrained multi-objective PPO agent.
 
-Optimization Objectives:
-- Reflectivity: Maximize mirror reflectance
-- Absorption: Minimize optical absorption
-- Thermal Noise: Minimize Brownian thermal noise
+HiPPO builds a coating one layer at a time, choosing each layer's material and
+thickness, and returns a Pareto front of designs across the objectives set in
+the config. So far it has been tested with transmission, absorption and
+Brownian coating thermal noise. NSGA-II and other RL and evolutionary methods
+are included as baselines on the same coating environment.
 
+**Documentation:** https://jcbayley.github.io/coatopt/
 
 ## Installation
 
-CoatOpt uses **uv** as the package manager.
+CoatOpt needs Python 3.11 or later and uses [uv](https://docs.astral.sh/uv/)
+to manage its environment.
 
 ```bash
 # Install uv if you don't have it
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Clone and set up the project
-cd coatopt_simple
+# Clone and install
+git clone https://github.com/jcbayley/coatopt.git
+cd coatopt
 uv sync
 ```
 
-## Quick Start
-
-### Running Experiments
-
-All algorithms use a run script with config files:
+Check it works:
 
 ```bash
-# Run with config file
-uv run python -m coatopt.run --config experiments/config_sb3_discrete.ini
-
-# Or use the sweep functionality
-uv run python -m coatopt.sweep --config experiments/config_genetic.ini
+uv run python -m coatopt.run --help
 ```
 
-### Example Config
+## Quick start
 
-Create a config file (e.g., `my_experiment.ini`):
+Run HiPPO on the example problem, a coating of up to 20 layers of
+SiO₂/Ta₂O₅/aSi at 2000 nm optimising transmission, absorption and thermal
+noise:
+
+```bash
+uv run python -m coatopt.run --config examples/hippo.ini
+```
+
+The algorithm is chosen by the section name in the config. Results go to
+`runs/<experiment>/<date>-<algorithm>-<run_name>/`, including
+`pareto_front.csv`, an interactive Pareto plot, training curves and frozen
+copies of the config and materials.
+
+The `[hppo_sequential]` defaults are the recommended settings, so the HiPPO
+section of [`examples/hippo.ini`](examples/hippo.ini) only sets the run
+length and seed:
 
 ```ini
-[General]
-save_dir = ./runs
-materials_path = src/coatopt/config/materials.json
-run_name = test1
-# Optional: experiment_name = 20layer-0.1-0.5
+[general]
+save_dir = runs
+materials_path = materials.json
+materials = SiO2, Ta2O5, aSi
+substrate_material = SiO2
+run_name = hippo_example
 
-[Data]
+[data]
+wavelength = 2000
+temperature = 293
 n_layers = 20
+use_optical_thickness = True
 min_thickness = 0.1
-max_thickness = 0.5
-optimise_parameters = reflectivity, absorption
-optimise_targets = {"reflectivity": 1.0, "absorption": 0.0}
-objective_bounds = {"reflectivity": [0.9, 0.99999], "absorption": [1e3, 1e-1]}
-constraint_schedule = interleaved
+max_thickness = 0.4
+optimise_parameters = ["transmission", "absorption", "thermal_noise"]
+optimise_targets = {"transmission": 0.0, "absorption": 0.0, "thermal_noise": 0.0}
+objective_bounds = {"transmission": [1e6, 0.01], "absorption": [1000, 0.1], "thermal_noise": [1e-24, 1e-19]}
+compute_efi = False
+reward_normalisation_apply_clipping = False
 
-[sb3_discrete]
-total_timesteps = 100000
-n_thickness_bins = 20
-epochs_per_step = 200
-steps_per_objective = 10
-constraint_penalty = 10.0
-max_entropy = 0.2
-min_entropy = 0.01
-mask_consecutive_materials = True
-mask_air_until_min_layers = True
-min_layers_before_air = 4
-verbose = 1
-
-[Algorithm]
-# PPO hyperparameters
-learning_rate = 3e-4
-n_steps = 2048
-batch_size = 64
-n_epochs = 10
-gamma = 0.99
-gae_lambda = 0.95
-clip_range = 0.2
-ent_coef = 0.01
-vf_coef = 0.5
-max_grad_norm = 0.5
-net_arch_pi = [256, 256]
-net_arch_vf = [256, 256]
+[hppo_sequential]
+total_episodes = 200000
+seed = 1001
 ```
 
-### Directory Structure
+See the [configuration docs](https://jcbayley.github.io/coatopt/configuration.html)
+for every option, and the
+[HiPPO method](https://jcbayley.github.io/coatopt/hippo.html) page for how it
+works.
 
-The framework organizes results to mirror MLflow's experiment/run hierarchy:
+## MLflow tracking
 
-```
-runs/
-  └── {experiment_name}/
-      ├── 20240202-sb3_discrete-test1/    # Run 1: PPO discrete
-      ├── 20240202-genetic-baseline/      # Run 2: NSGA-II
-      └── 20240203-moead-tuned/           # Run 3: MOEA/D
-```
-
-Each run directory contains:
-- `config.ini` - Config file backup
-- `pareto_front.csv` - Pareto-optimal solutions
-- `*.png` - Training plots and visualizations
-
-## MLflow Tracking
-
-All runs are automatically tracked in MLflow:
+Runs are logged to MLflow by default, in `mlruns/` in the directory you run
+from. Runs on the same problem share an MLflow experiment, so algorithms can be
+compared side by side:
 
 ```bash
-# View results in MLflow UI
 uv run mlflow ui
 ```
 
+Set `disable_mlflow = True` in `[general]` to turn it off.
 
-## Example: Comparing Algorithms
+## Baselines
+
+To compare against NSGA-II on the same problem:
 
 ```bash
-# Run PPO on 20-layer problem
-uv run python -m coatopt.run --config experiments/config_sb3_discrete.ini
-
-# Run NSGA-II on same problem (update save_dir to use same experiment name)
-uv run python -m coatopt.run --config experiments/config_genetic.ini
-
-# Compare in MLflow
-uv run mlflow ui
+uv run python -m coatopt.run --config examples/nsga2.ini
 ```
 
-### Algorithm-Specific Sections
-See example configs in `experiments/` for algorithm-specific parameters.
+Other methods are selected by their config section:
 
+| Config section | Method |
+|---|---|
+| `[nsga2]`, `[moead]` | NSGA-II, NSGA-III, MOEA/D (pymoo) |
+| `[hppo_multiagent]` | Multi-agent hybrid-action PPO |
+| `[sb3_discrete]`, `[sb3_dqn]`, `[sb3_simple]` | Stable-Baselines3 PPO / DQN |
+| `[morl]`, `[morl_discrete]`, `[pcn]` | MORL baselines (MORL/D, PGMORL, GPI-PD, Envelope, PCN) |
+| `[sac_hybrid]`, `[sac_multiagent]` | SAC variants |
 
-### Extra installation
-For the morl baselines GPIPD method the pycddlib needs to eb installed, if libraries in homebrew added with
+## Development
+
 ```bash
-CPPFLAGS="-I/opt/homebrew/include" LDFLAGS="-L/opt/homebrew/lib" uv add "pycddlib==2.1.6"
+uv run --with pytest python -m pytest   # tests
+uvx pre-commit run --all-files          # lint and format (as CI does)
+uv run --only-group docs sphinx-build -W -b html docs docs/_build/html   # docs
 ```
