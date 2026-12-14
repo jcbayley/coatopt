@@ -1,8 +1,7 @@
 # CoatOpt
 
-[![CI](https://github.com/jcbayley/coatopt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jcbayley/coatopt/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/jcbayley/coatopt/branch/main/graph/badge.svg)](https://codecov.io/gh/jcbayley/coatopt)
-[![Docs](https://github.com/jcbayley/coatopt/actions/workflows/docs.yml/badge.svg?branch=main)](https://jcbayley.github.io/coatopt/)
+[![CI](https://github.com/jcbayley/coatopt/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/jcbayley/coatopt/actions/workflows/ci.yml)
+[![Docs](https://github.com/jcbayley/coatopt/actions/workflows/docs.yml/badge.svg?branch=main&event=push)](https://jcbayley.github.io/coatopt/)
 
 Multi-objective optimisation of gravitational-wave mirror coatings with
 **HiPPO**, a constrained multi-objective PPO agent.
